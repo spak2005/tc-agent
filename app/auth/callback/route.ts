@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { bootstrapUserFromSession } from "@/lib/users/bootstrap";
 
 /**
  * Google OAuth callback handler.
@@ -12,9 +13,9 @@ import { createClient } from "@/lib/supabase/server";
  *   3. Supabase redirects here (the redirectTo we set in /login) with the
  *      auth code on this app's domain.
  *   4. exchangeCodeForSession persists the Supabase session cookie and
- *      yields the Google provider tokens to us.
- *   5. (Slice 1, Commit 16 will plug in here) — encrypt the provider
- *      tokens and upsert into public.users.
+ *      yields the Google provider tokens.
+ *   5. bootstrapUserFromSession encrypts the provider tokens and ensures
+ *      a public.users row exists with the memory.md skeleton.
  *   6. Redirect to ?next=… (defaults to /dashboard).
  */
 export async function GET(request: NextRequest) {
@@ -37,12 +38,26 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
     return NextResponse.redirect(
       buildErrorRedirect(url.origin, error.message),
     );
+  }
+
+  if (!data.session) {
+    return NextResponse.redirect(
+      buildErrorRedirect(url.origin, "No session returned after code exchange"),
+    );
+  }
+
+  try {
+    await bootstrapUserFromSession(data.session);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Bootstrap failed";
+    console.error("[auth/callback] bootstrap failed:", message);
+    return NextResponse.redirect(buildErrorRedirect(url.origin, message));
   }
 
   return NextResponse.redirect(new URL(next, url.origin));
