@@ -2,11 +2,20 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Shell for all authenticated routes under /dashboard. Renders a thin
- * top bar with the user's email and a sign-out form (POST so it works
- * without JS).
+ * Shared shell for every authenticated route. The (authed) folder is a
+ * Next.js route group: it groups routes for layout purposes without
+ * affecting their URLs, so /dashboard, /contracts/[id], and any future
+ * authed route all render inside this header + auth gate.
+ *
+ * Auth boundary: this layout is THE gate. Every (authed) page runs the
+ * `getUser` check below before rendering. The middleware redirect for
+ * /dashboard etc. is a courtesy that avoids a flash of "loading" for
+ * unauthenticated users — it is not the security boundary.
+ *
+ * Renders a thin top bar with the user's email and a sign-out form
+ * (POST so it works without JS).
  */
-export default async function DashboardLayout({
+export default async function AuthedLayout({
   children,
 }: {
   children: React.ReactNode;
