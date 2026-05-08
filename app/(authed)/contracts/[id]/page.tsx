@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createContractDownloadUrl } from "@/lib/contracts/storage";
 import { classifyExtraction } from "@/lib/contracts/schema";
+import { ExtractedContractPanel } from "./ExtractedContractPanel";
 
 const idSchema = z.string().uuid();
 
@@ -99,10 +100,12 @@ export default async function ContractPage({
           />
         )}
         {state.kind === "ready" && (
-          <Placeholder
-            title="Extracted from contract"
-            body="Read-only panel of parties, dates, financials, and contingencies lands in the next commit."
-          />
+          <>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              Extracted from contract
+            </h2>
+            <ExtractedContractPanel data={state.data} />
+          </>
         )}
         {state.kind === "failed" && (
           <Placeholder
