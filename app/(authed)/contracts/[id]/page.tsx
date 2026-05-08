@@ -1,0 +1,141 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { createContractDownloadUrl } from "@/lib/contracts/storage";
+import { classifyExtraction } from "@/lib/contracts/schema";
+
+const idSchema = z.string().uuid();
+
+/**
+ * Per-contract detail page. Slice 2 deliverable: a clean read-only
+ * surface for what the AI extracted from a uploaded TREC 1-4 PDF.
+ *
+ * This commit adds the scaffold:
+ *   - load the row (RLS scopes to user, so a leaked id from another
+ *     user's URL just 404s here),
+ *   - mint a 5-minute signed URL for the original PDF,
+ *   - show the page header + "Download PDF" + "Back to dashboard",
+ *   - branch on classifyExtraction(extracted_json) and render
+ *     placeholder content for each state.
+ *
+ * The full ExtractedContractPanel lands in commit 13. The retry-on-
+ * failure UI lands in commit 14.
+ */
+export default async function ContractPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id: rawId } = await params;
+  const parsedId = idSchema.safeParse(rawId);
+  if (!parsedId.success) {
+    notFound();
+  }
+  const contractId = parsedId.data;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: contract, error } = await supabase
+    .from("contracts")
+    .select("id, pdf_url, extracted_json, created_at")
+    .eq("id", contractId)
+    .maybeSingle();
+
+  if (error) {
+    console.error("[contracts/[id]] select failed:", error);
+  }
+  if (!contract) {
+    notFound();
+  }
+
+  const downloadUrl = await createContractDownloadUrl(
+    supabase,
+    user.id,
+    contract.id,
+  );
+  const state = classifyExtraction(contract.extracted_json);
+
+  return (
+    <section className="mx-auto w-full max-w-3xl px-6 py-10">
+      <div className="flex items-center justify-between gap-4">
+        <Link
+          href="/dashboard"
+          className="text-xs font-medium text-zinc-600 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+        >
+          ← Back to dashboard
+        </Link>
+        {downloadUrl && (
+          <a
+            href={downloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-black/10 bg-white px-2.5 py-1 text-xs font-medium text-zinc-900 transition hover:bg-zinc-50 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
+          >
+            Download PDF
+          </a>
+        )}
+      </div>
+
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        Contract
+      </h1>
+      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        Uploaded {formatDate(contract.created_at)} ·{" "}
+        <span className="font-mono">{contract.id.slice(0, 8)}…</span>
+      </p>
+
+      <div className="mt-8">
+        {state.kind === "pending" && (
+          <Placeholder
+            title="Reading your contract"
+            body="The AI is still extracting structured fields. Refresh in a moment."
+          />
+        )}
+        {state.kind === "ready" && (
+          <Placeholder
+            title="Extracted from contract"
+            body="Read-only panel of parties, dates, financials, and contingencies lands in the next commit."
+          />
+        )}
+        {state.kind === "failed" && (
+          <Placeholder
+            title="Extraction failed"
+            body={`${state.error} (retry button lands in the next commit)`}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Placeholder({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="rounded-lg border border-dashed border-black/15 bg-white p-8 dark:border-white/15 dark:bg-zinc-950">
+      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+        {title}
+      </p>
+      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{body}</p>
+    </div>
+  );
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}

@@ -4,8 +4,13 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * Routes that require an authenticated user. Anything starting with one of
  * these prefixes will redirect unauthenticated visitors to /login.
+ *
+ * Note: the (authed) layout is the actual security boundary — it runs
+ * getUser() on every request and redirects on its own. This list is a
+ * courtesy that avoids a flash of unstyled "loading" before the layout
+ * runs. Keep it in sync with the routes under app/(authed)/.
  */
-const PROTECTED_PREFIXES = ["/dashboard"];
+const PROTECTED_PREFIXES = ["/dashboard", "/contracts"];
 
 /**
  * Routes that should always be accessible without auth. Authenticated users
