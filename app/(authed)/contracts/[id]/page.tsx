@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createContractDownloadUrl } from "@/lib/contracts/storage";
 import { classifyExtraction } from "@/lib/contracts/schema";
 import { ExtractedContractPanel } from "./ExtractedContractPanel";
+import { RetryExtractionButton } from "./RetryExtractionButton";
 
 const idSchema = z.string().uuid();
 
@@ -94,10 +95,7 @@ export default async function ContractPage({
 
       <div className="mt-8">
         {state.kind === "pending" && (
-          <Placeholder
-            title="Reading your contract"
-            body="The AI is still extracting structured fields. Refresh in a moment."
-          />
+          <PendingPanel />
         )}
         {state.kind === "ready" && (
           <>
@@ -108,9 +106,10 @@ export default async function ContractPage({
           </>
         )}
         {state.kind === "failed" && (
-          <Placeholder
-            title="Extraction failed"
-            body={`${state.error} (retry button lands in the next commit)`}
+          <FailedPanel
+            contractId={contract.id}
+            error={state.error}
+            failedAt={state.failedAt}
           />
         )}
       </div>
@@ -118,15 +117,52 @@ export default async function ContractPage({
   );
 }
 
-function Placeholder({ title, body }: { title: string; body: string }) {
+function PendingPanel() {
   return (
     <div className="rounded-lg border border-dashed border-black/15 bg-white p-8 dark:border-white/15 dark:bg-zinc-950">
       <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-        {title}
+        Still reading your contract
       </p>
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{body}</p>
+      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+        Extraction normally completes during upload. If you&apos;re seeing this
+        for more than a minute, the upload likely failed midway — head back
+        to the dashboard and try again.
+      </p>
     </div>
   );
+}
+
+function FailedPanel({
+  contractId,
+  error,
+  failedAt,
+}: {
+  contractId: string;
+  error: string;
+  failedAt: string;
+}) {
+  return (
+    <div className="rounded-lg border border-red-200 bg-red-50 p-5 dark:border-red-900/40 dark:bg-red-950/30">
+      <p className="text-sm font-medium text-red-900 dark:text-red-200">
+        Extraction failed
+      </p>
+      <p className="mt-1 text-xs text-red-700 dark:text-red-300">
+        {formatFailureTimestamp(failedAt)}
+      </p>
+      <p className="mt-3 break-words font-mono text-xs text-red-800 dark:text-red-300">
+        {error}
+      </p>
+      <RetryExtractionButton contractId={contractId} />
+    </div>
+  );
+}
+
+function formatFailureTimestamp(iso: string): string {
+  try {
+    return `Last attempt ${new Date(iso).toLocaleString()}`;
+  } catch {
+    return `Last attempt ${iso}`;
+  }
 }
 
 function formatDate(iso: string): string {
