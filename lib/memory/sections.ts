@@ -63,3 +63,81 @@ export function readMemorySection(md: string, name: string): string | null {
 
   return body.trim();
 }
+
+/**
+ * Locate the byte range of a section's body inside the full markdown
+ * string. Internal helper shared by replace + append. Returns null if
+ * the section header isn't present.
+ *
+ * The range covers everything *between* the header (exclusive) and the
+ * next top-level header (exclusive) — i.e., the writable region.
+ * Headers themselves are left intact so the skeleton structure is
+ * preserved on every edit.
+ */
+function locateSectionBody(
+  md: string,
+  name: string,
+): { start: number; end: number } | null {
+  const startMatch = md.match(headerRegex(name));
+  if (!startMatch || startMatch.index === undefined) {
+    return null;
+  }
+  const bodyStart = startMatch.index + startMatch[0].length;
+  const rest = md.slice(bodyStart);
+  const nextHeaderMatch = rest.match(/^# .+$/m);
+  const bodyEnd =
+    nextHeaderMatch && nextHeaderMatch.index !== undefined
+      ? bodyStart + nextHeaderMatch.index
+      : md.length;
+  return { start: bodyStart, end: bodyEnd };
+}
+
+/**
+ * Replace the body of the named section with `body`. Returns the new
+ * markdown string; the original is untouched (pure function).
+ *
+ * If the section header isn't present, returns `md` unchanged. The
+ * defensive ensureMemorySkeleton helper exists exactly for that case
+ * — call it first to repair drift, then replace.
+ *
+ * The body is normalised to be surrounded by exactly one blank line
+ * on each side so successive replaces don't accumulate or strip
+ * whitespace. A truly empty body becomes `"\n\n"`, preserving the
+ * skeleton's "header followed by blank line" shape.
+ */
+export function replaceMemorySection(
+  md: string,
+  name: string,
+  body: string,
+): string {
+  const range = locateSectionBody(md, name);
+  if (!range) return md;
+
+  const trimmed = body.trim();
+  const replacement = trimmed.length === 0 ? "\n\n" : `\n\n${trimmed}\n\n`;
+  return md.slice(0, range.start) + replacement + md.slice(range.end);
+}
+
+/**
+ * Append `block` to the end of the named section's body, separated
+ * from any existing content by a blank line.
+ *
+ * Used by the chat checkpointing pipeline to push new Haiku-generated
+ * summaries onto `# Recent activity` without disturbing prior entries.
+ * Returns `md` unchanged if the section header is missing.
+ */
+export function appendToMemorySection(
+  md: string,
+  name: string,
+  block: string,
+): string {
+  const existing = readMemorySection(md, name);
+  if (existing === null) return md;
+
+  const trimmedBlock = block.trim();
+  if (trimmedBlock.length === 0) return md;
+
+  const next =
+    existing.length === 0 ? trimmedBlock : `${existing}\n\n${trimmedBlock}`;
+  return replaceMemorySection(md, name, next);
+}
