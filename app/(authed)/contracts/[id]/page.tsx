@@ -6,6 +6,7 @@ import { createContractDownloadUrl } from "@/lib/contracts/storage";
 import { classifyExtraction } from "@/lib/contracts/schema";
 import { ExtractedContractPanel } from "./ExtractedContractPanel";
 import { RetryExtractionButton } from "./RetryExtractionButton";
+import { StartChatButton } from "./StartChatButton";
 
 const idSchema = z.string().uuid();
 
@@ -73,16 +74,19 @@ export default async function ContractPage({
         >
           ← Back to dashboard
         </Link>
-        {downloadUrl && (
-          <a
-            href={downloadUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-black/10 bg-white px-2.5 py-1 text-xs font-medium text-zinc-900 transition hover:bg-zinc-50 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
-          >
-            Download PDF
-          </a>
-        )}
+        <div className="flex items-center gap-2">
+          {downloadUrl && (
+            <a
+              href={downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-black/10 bg-white px-2.5 py-1 text-xs font-medium text-zinc-900 transition hover:bg-zinc-50 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
+            >
+              Download PDF
+            </a>
+          )}
+          {state.kind === "ready" && <StartChatButton contractId={contract.id} />}
+        </div>
       </div>
 
       <h1 className="mt-6 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
