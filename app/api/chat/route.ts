@@ -8,6 +8,7 @@ import {
   type UIMessage,
 } from "ai";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { ensureUserRow } from "@/lib/users/ensure";
 import { assembleSystemPrompt } from "@/lib/chat/system-prompt";
 import {
   loadModelContextMessages,
@@ -65,6 +66,20 @@ export async function POST(req: Request) {
   } = await supabase.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  // Safety net: guarantee public.users row exists before downstream
+  // reads. The streaming path SELECTs users.memory_md and the
+  // onFinish hooks INSERT into messages/actions (FK to users.id), so
+  // a missing row would surface as a confusing mid-stream failure.
+  try {
+    await ensureUserRow(user.id, user.email);
+  } catch (err) {
+    console.error("[POST /api/chat] ensureUserRow failed:", err);
+    return NextResponse.json(
+      { error: "Could not initialise user record" },
+      { status: 500 },
+    );
   }
 
   let body: unknown;
