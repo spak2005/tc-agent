@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { ensureUserRow } from "@/lib/users/ensure";
 import { extractContract } from "@/lib/contracts/extract";
 import { downloadContractPdf } from "@/lib/contracts/storage";
 import {
@@ -53,6 +54,24 @@ export async function POST(
   } = await supabase.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  // Safety net: guarantee public.users row exists. In practice a row
+  // already does — the contract row we're re-extracting has a FK to
+  // users.id and could not have been created without it — but calling
+  // ensureUserRow here keeps every authed write path uniform and is
+  // a single cheap SELECT in the steady state.
+  try {
+    await ensureUserRow(user.id, user.email);
+  } catch (err) {
+    console.error(
+      "[POST /api/contracts/[id]/extract] ensureUserRow failed:",
+      err,
+    );
+    return NextResponse.json(
+      { error: "Could not initialise user record" },
+      { status: 500 },
+    );
   }
 
   const { id: rawId } = await params;
