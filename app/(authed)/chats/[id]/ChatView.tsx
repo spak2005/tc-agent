@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
+import { MarkdownText } from "./MarkdownText";
 
 interface Props {
   chatId: string;
@@ -167,13 +168,13 @@ function Bubble({ message }: { message: UIMessage }) {
   return (
     <li className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm ${
+        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
           isUser
-            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
+            ? "whitespace-pre-wrap bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
             : "border border-black/10 bg-white text-zinc-900 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-50"
         }`}
       >
-        {text}
+        {isUser ? text : <MarkdownText text={text} />}
       </div>
     </li>
   );
