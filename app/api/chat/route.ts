@@ -14,6 +14,7 @@ import {
   persistNewMessages,
 } from "@/lib/chat/messages";
 import { maybeCheckpoint } from "@/lib/chat/checkpoint";
+import { maybeGenerateChatTitle } from "@/lib/chat/title";
 
 /**
  * Slice 3 chat model. Claude Sonnet 4.5 is the user-facing model for
@@ -208,6 +209,18 @@ export async function POST(req: Request) {
       } catch (err) {
         console.error(
           `[POST /api/chat] maybeCheckpoint threw for ${chatId}:`,
+          err,
+        );
+      }
+      // Title generation is gated on "title IS NULL AND we now have
+      // at least one user + one assistant message". The helper
+      // enforces both, so calling unconditionally is fine; failure
+      // simply leaves the title null and the next turn retries.
+      try {
+        await maybeGenerateChatTitle(chatId, user.id, finalMessages);
+      } catch (err) {
+        console.error(
+          `[POST /api/chat] maybeGenerateChatTitle threw for ${chatId}:`,
           err,
         );
       }
