@@ -13,6 +13,7 @@ import {
   loadModelContextMessages,
   persistNewMessages,
 } from "@/lib/chat/messages";
+import { maybeCheckpoint } from "@/lib/chat/checkpoint";
 
 /**
  * Slice 3 chat model. Claude Sonnet 4.5 is the user-facing model for
@@ -194,6 +195,19 @@ export async function POST(req: Request) {
       } catch (err) {
         console.error(
           `[POST /api/chat] persistNewMessages threw for ${chatId}:`,
+          err,
+        );
+      }
+      // Checkpointing is a "should never block the user" pipeline
+      // even though we await it here. The await makes sure Vercel
+      // doesn't terminate the function before the Haiku call lands,
+      // and we're already past the user-visible stream resolution
+      // by the time onFinish fires.
+      try {
+        await maybeCheckpoint(chatId, user.id);
+      } catch (err) {
+        console.error(
+          `[POST /api/chat] maybeCheckpoint threw for ${chatId}:`,
           err,
         );
       }
