@@ -102,3 +102,62 @@ export async function loadModelContextMessages(
   // pipeline anyway.
   return all.slice(-MODEL_CONTEXT_WINDOW_SIZE);
 }
+
+/**
+ * Persist any new messages from `messages` to public.messages, keyed
+ * by id. AI SDK 6's `toUIMessageStreamResponse({ originalMessages, onFinish })`
+ * passes us the *full* transcript on every turn (originalMessages
+ * + the freshly streamed assistant response), so the natural
+ * persistence strategy is: SELECT existing ids for this chat, INSERT
+ * anything not already there.
+ *
+ * `parts` jsonb stores the AI SDK UIMessage parts array verbatim. No
+ * flattening — Slice 4's tool calls and approval state need the full
+ * structure to round-trip back into useChat on page reload.
+ *
+ * Idempotent: re-running with the same input array is a no-op. We do
+ * NOT update existing rows; mid-stream parts arrive as the stream
+ * progresses but the final committed snapshot is what we persist
+ * here.
+ */
+export async function persistNewMessages(
+  supabase: SupabaseClient,
+  chatId: string,
+  messages: UIMessage[],
+): Promise<void> {
+  if (messages.length === 0) return;
+
+  const { data: existing, error: selectError } = await supabase
+    .from("messages")
+    .select("id")
+    .eq("chat_id", chatId);
+  if (selectError) {
+    console.error(
+      `[persistNewMessages] failed to load existing ids for ${chatId}:`,
+      selectError,
+    );
+    return;
+  }
+
+  const existingIds = new Set((existing ?? []).map((row) => row.id as string));
+  const toInsert = messages
+    .filter((m) => !existingIds.has(m.id))
+    .map((m) => ({
+      id: m.id,
+      chat_id: chatId,
+      role: m.role,
+      parts: m.parts,
+    }));
+
+  if (toInsert.length === 0) return;
+
+  const { error: insertError } = await supabase
+    .from("messages")
+    .insert(toInsert);
+  if (insertError) {
+    console.error(
+      `[persistNewMessages] insert failed for ${chatId}:`,
+      insertError,
+    );
+  }
+}
