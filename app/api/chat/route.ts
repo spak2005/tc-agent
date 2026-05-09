@@ -9,7 +9,10 @@ import {
 } from "ai";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { assembleSystemPrompt } from "@/lib/chat/system-prompt";
-import { loadModelContextMessages } from "@/lib/chat/messages";
+import {
+  loadModelContextMessages,
+  persistNewMessages,
+} from "@/lib/chat/messages";
 
 /**
  * Slice 3 chat model. Claude Sonnet 4.5 is the user-facing model for
@@ -175,5 +178,25 @@ export async function POST(req: Request) {
     // useChat is configured with the same generator for user messages.
     originalMessages: incomingMessages,
     generateMessageId: () => crypto.randomUUID(),
+    /**
+     * onFinish fires after the AI SDK has finalised the assistant
+     * message stream — the `messages` argument is the full transcript
+     * (originalMessages plus the new assistant turn). We diff by id
+     * against public.messages and INSERT anything not yet present.
+     *
+     * Wrapped in try/catch because the stream itself has already been
+     * sent to the client; a persistence error here must not surface
+     * as a torn UI response.
+     */
+    onFinish: async ({ messages: finalMessages }) => {
+      try {
+        await persistNewMessages(serviceSupabase, chatId, finalMessages);
+      } catch (err) {
+        console.error(
+          `[POST /api/chat] persistNewMessages threw for ${chatId}:`,
+          err,
+        );
+      }
+    },
   });
 }
