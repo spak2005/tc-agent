@@ -103,6 +103,17 @@ export async function extractContract(
           ],
         },
       ],
+      // Force the older tool-call structured-output path. Anthropic's
+      // newer `output_config.format` API ("outputFormat", which the AI
+      // SDK auto-selects for Sonnet 4.5) caps schemas at 16 union-typed
+      // parameters. Our TrecContract schema makes every leaf nullable
+      // by design (~44 unions), so it cannot compile under that mode.
+      // `jsonTool` synthesises a single "json" tool with our schema as
+      // its inputSchema — tool input schemas don't have the same union
+      // ceiling and have supported complex shapes for years.
+      providerOptions: {
+        anthropic: { structuredOutputMode: "jsonTool" },
+      },
       abortSignal: controller.signal,
       // generateObject defaults to 2 retries with exponential backoff,
       // which is fine for transient 5xx but doesn't help with the 60s
