@@ -10,8 +10,11 @@ import { encryptToken } from "@/lib/crypto/tokens";
  *
  * Kept in sync with the DEFAULT clause on public.users.memory_md so that
  * a row inserted by either path gets the same skeleton.
+ *
+ * Exported so the defensive backfill in lib/users/ensure.ts produces a
+ * row identical to the OAuth-callback path.
  */
-const MEMORY_MD_SKELETON =
+export const MEMORY_MD_SKELETON =
   "# Profile\n\n# Vendor preferences\n\n# Active deals\n\n# Recent activity\n";
 
 interface GoogleTokensBlob {
