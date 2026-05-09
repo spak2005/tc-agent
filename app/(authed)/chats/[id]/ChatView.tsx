@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 
@@ -44,6 +44,29 @@ export function ChatView({ chatId, initialMessages }: Props) {
   //   error     — transport / server error
   const isStreaming = status === "submitted" || status === "streaming";
 
+  // Autoscroll: pin the transcript to the bottom as long as the user
+  // hasn't scrolled up themselves. We listen on the scroll container
+  // and stop pinning once they're more than 64 px above the bottom —
+  // a hard cutoff that avoids fighting them when they're reading
+  // history.
+  const listRef = useRef<HTMLOListElement | null>(null);
+  const [pinned, setPinned] = useState(true);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const el = listRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages, pinned, isStreaming]);
+
+  function handleScroll() {
+    const el = listRef.current;
+    if (!el) return;
+    const distanceFromBottom =
+      el.scrollHeight - (el.scrollTop + el.clientHeight);
+    setPinned(distanceFromBottom < 64);
+  }
+
   function submit() {
     const trimmed = draft.trim();
     if (!trimmed || isStreaming) return;
@@ -63,7 +86,11 @@ export function ChatView({ chatId, initialMessages }: Props) {
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-hidden">
-      <ol className="flex-1 space-y-4 overflow-y-auto pb-4">
+      <ol
+        ref={listRef}
+        onScroll={handleScroll}
+        className="flex-1 space-y-4 overflow-y-auto pb-4"
+      >
         {messages.length === 0 ? (
           <li className="rounded-md border border-dashed border-black/10 bg-white p-6 text-center text-sm text-zinc-500 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-400">
             Send a message to start the conversation.
@@ -73,6 +100,7 @@ export function ChatView({ chatId, initialMessages }: Props) {
             <Bubble key={message.id} message={message} />
           ))
         )}
+        {isStreaming && <StreamingIndicator />}
       </ol>
 
       <form
@@ -100,6 +128,32 @@ export function ChatView({ chatId, initialMessages }: Props) {
         </button>
       </form>
     </div>
+  );
+}
+
+function StreamingIndicator() {
+  // Three dots is the universal "the model is doing something" hint.
+  // Rendered inside the ol so it scrolls with the transcript and
+  // disappears the moment the stream resolves.
+  return (
+    <li className="flex justify-start" aria-live="polite" aria-label="Assistant is typing">
+      <div className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-zinc-500 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-400">
+        <span className="inline-flex items-center gap-1">
+          <Dot delay={0} />
+          <Dot delay={150} />
+          <Dot delay={300} />
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Dot({ delay }: { delay: number }) {
+  return (
+    <span
+      className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-current"
+      style={{ animationDelay: `${delay}ms` }}
+    />
   );
 }
 
