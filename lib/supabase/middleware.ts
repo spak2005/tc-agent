@@ -10,7 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * courtesy that avoids a flash of unstyled "loading" before the layout
  * runs. Keep it in sync with the routes under app/(authed)/.
  */
-const PROTECTED_PREFIXES = ["/dashboard", "/contracts"];
+const PROTECTED_PREFIXES = ["/dashboard", "/contracts", "/chats"];
 
 /**
  * Routes that should always be accessible without auth. Authenticated users
