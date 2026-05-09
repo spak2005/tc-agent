@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { ensureUserRow } from "@/lib/users/ensure";
 import { extractContract } from "@/lib/contracts/extract";
 import {
   CONTRACTS_BUCKET,
@@ -68,6 +69,20 @@ export async function POST(req: Request): Promise<NextResponse<ResponseBody>> {
   } = await supabase.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  // Safety net: guarantee public.users row exists before we insert
+  // into contracts (which has a FK to users.id). Normally a no-op
+  // SELECT — bootstrapUserFromSession in the OAuth callback is the
+  // primary path. See lib/users/ensure.ts.
+  try {
+    await ensureUserRow(user.id, user.email);
+  } catch (err) {
+    console.error("[POST /api/contracts] ensureUserRow failed:", err);
+    return NextResponse.json(
+      { error: "Could not initialise user record" },
+      { status: 500 },
+    );
   }
 
   let body: unknown;
