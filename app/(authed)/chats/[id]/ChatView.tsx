@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, type KeyboardEvent } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 
@@ -25,7 +26,8 @@ interface Props {
  * rendering are layered on in commits 21-23.
  */
 export function ChatView({ chatId, initialMessages }: Props) {
-  const { messages } = useChat({
+  const [draft, setDraft] = useState("");
+  const { messages, sendMessage, status } = useChat({
     id: chatId,
     messages: initialMessages,
     generateId: () => crypto.randomUUID(),
@@ -34,6 +36,30 @@ export function ChatView({ chatId, initialMessages }: Props) {
       body: { chatId },
     }),
   });
+
+  // Status semantics from AI SDK 6:
+  //   submitted — request sent, waiting for first byte
+  //   streaming — bytes flowing in
+  //   ready     — last response done, accepting new input
+  //   error     — transport / server error
+  const isStreaming = status === "submitted" || status === "streaming";
+
+  function submit() {
+    const trimmed = draft.trim();
+    if (!trimmed || isStreaming) return;
+    setDraft("");
+    void sendMessage({ text: trimmed });
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Convention from every chat UI of the past five years: Enter
+    // sends, Shift+Enter inserts a newline. preventDefault on the
+    // send path so we don't get a stray newline after submit.
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-hidden">
@@ -48,6 +74,31 @@ export function ChatView({ chatId, initialMessages }: Props) {
           ))
         )}
       </ol>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        className="flex items-end gap-2 rounded-md border border-black/10 bg-white p-2 dark:border-white/15 dark:bg-zinc-950"
+      >
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={handleKeyDown}
+          rows={1}
+          placeholder="Ask about this contract…"
+          disabled={isStreaming}
+          className="max-h-40 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-zinc-900 outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:text-zinc-50 dark:placeholder:text-zinc-500"
+        />
+        <button
+          type="submit"
+          disabled={isStreaming || draft.trim().length === 0}
+          className="shrink-0 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+        >
+          Send
+        </button>
+      </form>
     </div>
   );
 }
